@@ -5,6 +5,7 @@ SpringDock 是自研的本地 Spring Boot 服务驾驶舱，用来替代“只�
 ## 当前试用版能力
 
 - 兼容 DSH `0.3.0-rc.3` 与 `0.4.0-rc.1`：0.4.0-rc.1 的 Host/Client API 与主题 token 经核对未破坏本插件所用表面。
+- 左下角显示真实 JDK 发行版名（如 `JDK · temurin-21`、`JDK · openjdk@21`）；macOS 的 `/usr/bin/java` 系统启动器不会被误当成 JDK 目录，鼠标悬停可查看完整 `javaHome`。
 - 界面样式取自 DSH 的 `--dsw-alias-*` 主题 token，会随软件在浅色/深色主题之间自动切换，无需单独设置。
 - 打开会话顶部的「SpringDock」视图，自动识别当前工作区里的 Maven Spring Boot 模块。
 - 左侧是 `Spring Boot → 常用模块 → 应用` 的树形列表；右侧是控制台。
@@ -12,7 +13,7 @@ SpringDock 是自研的本地 Spring Boot 服务驾驶舱，用来替代“只�
 - 鼠标按住模块可拖到其他分组、在同一分组内拖动排序，也可拖到「未分组」移出原分组；拖动分组标题可调整分组顺序。每个模块属于一个分组。
 - 右键模块会出现 `启动` / `调试（Debug）` / `停止` / `重启` / `重新扫描工作区` 菜单；右键分组可批量启动、停止、编辑或新建分组。
 - 调试模式会用 JDK 的 JDWP 代理启动服务并自动分配本机调试端口，头部显示 `JDWP :端口` 徽标。用 IDEA/其他调试器建立 Remote JVM Debug 连接 `127.0.0.1:端口` 即可；与 IDEA 一样，停止后才可重新以 Debug 启动，重启会保留 Debug 模式。
-- 启动前用 Maven reactor 增量构建该模块及其内部依赖，再用 JDK 直接启动可执行 JAR，避免 `cmd.exe` 引号与旧本地仓库 JAR 两类常见问题。
+- 启动前用 Maven reactor 增量构建该模块及其内部依赖，再用 JDK 直接启动可执行 JAR。Windows 通过 `cmd.exe` 执行 `mvn.cmd`，macOS/Linux 直接以 argv 启动 `mvn`（不再依赖 `cmd.exe` 或写死 `mvn.cmd`），并自动查找 Homebrew、MacPorts、SDKMAN、asdf/mise 等常见工具位置。
 - 实时日志按级别着色，支持关键字/级别筛选与自动跟随末尾；每轮日志写入 `.dsh/java-console/logs/`。
 - 服务若配置端口已被其他进程占用，会明确提示并拒绝启动，不会结束其他进程。
 

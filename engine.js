@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
@@ -450,9 +451,19 @@ export function saveGroups(workspace, rawGroups) {
   return groups
 }
 
-function findInPath(names) {
-  const pathValue = process.env.PATH ?? process.env.Path ?? ''
-  for (const dir of pathValue.split(delimiter)) {
+function addUnique(list, value) {
+  if (value && !list.includes(value)) list.push(value)
+}
+
+function findInPath(names, options = {}) {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const pathValue = env.PATH ?? env.Path ?? env.path ?? ''
+  // node:path's delimiter follows the build platform. Tests can pass another
+  // target platform, so derive the separator from that platform explicitly.
+  const separator = platform === 'win32' ? ';' : ':'
+  for (const part of pathValue.split(separator)) {
+    const dir = unquote(part)
     if (!dir) continue
     for (const name of names) {
       const candidate = join(dir, name)
@@ -469,49 +480,201 @@ function firstExisting(paths) {
   return undefined
 }
 
-function locateJavaHome() {
+function homeDirectory(env) {
+  if (env.HOME) return env.HOME
+  if (env.USERPROFILE) return env.USERPROFILE
+  if (env.HOMEDRIVE && env.HOMEPATH) return `${env.HOMEDRIVE}${env.HOMEPATH}`
+  return ''
+}
+
+function expandUserPath(value, env) {
+  const path = unquote(value)
+  if (!path) return ''
+  const home = homeDirectory(env)
+  if (home && path === '~') return home
+  if (home && (path.startsWith('~/') || path.startsWith('~\\'))) return join(home, path.slice(2))
+  return path
+}
+
+function extraToolDirs(platform, env) {
+  const dirs = []
+  const add = (value) => addUnique(dirs, value)
+  if (platform === 'win32') return dirs
+
+  // A desktop app launched from Finder/Dock often gets a reduced PATH that
+  // omits the shell's Homebrew/SDKMAN setup. Check those standard locations.
+  if (env.HOMEBREW_PREFIX) add(join(expandUserPath(env.HOMEBREW_PREFIX, env), 'bin'))
+  if (platform === 'darwin') {
+    add('/opt/homebrew/bin')
+    add('/usr/local/bin')
+    add('/opt/local/bin')
+  } else {
+    add('/usr/local/bin')
+  }
+  const home = homeDirectory(env)
+  if (home) {
+    add(join(home, '.sdkman', 'candidates', 'maven', 'current', 'bin'))
+    add(join(home, '.sdkman', 'candidates', 'java', 'current', 'bin'))
+    add(join(home, '.asdf', 'shims'))
+    add(join(home, '.local', 'share', 'mise', 'shims'))
+    add(join(home, '.local', 'bin'))
+  }
+  return dirs
+}
+
+function candidateJavaHomes(platform, env) {
+  const homes = []
+  const add = (value) => addUnique(homes, value)
+  const home = homeDirectory(env)
+  if (platform === 'darwin') {
+    const libraries = ['/Library/Java/JavaVirtualMachines', '/System/Library/Java/JavaVirtualMachines']
+    if (home) libraries.push(join(home, 'Library', 'Java', 'JavaVirtualMachines'))
+    for (const library of libraries) {
+      for (const entry of entriesOf(library)) add(join(library, entry.name, 'Contents', 'Home'))
+    }
+    const prefixes = []
+    if (env.HOMEBREW_PREFIX) addUnique(prefixes, expandUserPath(env.HOMEBREW_PREFIX, env))
+    addUnique(prefixes, '/opt/homebrew')
+    addUnique(prefixes, '/usr/local')
+    for (const prefix of prefixes) {
+      for (const entry of entriesOf(join(prefix, 'opt'))) {
+        if (/^openjdk(?:@\d+)?$/.test(entry.name)) add(join(prefix, 'opt', entry.name))
+      }
+    }
+    if (home) add(join(home, '.sdkman', 'candidates', 'java', 'current'))
+    for (const base of ['/Applications', ...(home ? [join(home, 'Applications')] : [])]) {
+      for (const entry of entriesOf(base)) {
+        if (/^IntelliJ IDEA.*\.app$/.test(entry.name)) add(join(base, entry.name, 'Contents', 'jbr', 'Contents', 'Home'))
+      }
+    }
+  } else if (platform !== 'win32') {
+    for (const entry of entriesOf('/usr/lib/jvm')) add(join('/usr/lib/jvm', entry.name))
+  }
+  return homes
+}
+
+function javaHomeOfExecutable(executable) {
+  const bin = dirname(executable)
+  return basename(bin).toLowerCase() === 'bin' ? dirname(bin) : ''
+}
+
+export function isMacSystemJavaLauncher(executable) {
+  // On macOS /usr/bin/java is the system launcher/stub, not a JDK home.
+  // Its realpath is under JavaVM.framework, so checking only the lexical
+  // /usr/bin/java path is not enough; callers pass both forms here.
+  return typeof executable === 'string' &&
+    (executable === '/usr/bin/java' || executable.startsWith('/System/Library/Frameworks/JavaVM.framework/'))
+}
+
+function javaLabelFor(javaHome) {
+  if (!javaHome) return ''
+  let path = javaHome
+  if (basename(path).toLowerCase() === 'current') {
+    try {
+      path = realpathSync(path)
+    } catch {
+      /* retain the symlink path when it cannot be resolved */
+    }
+  }
+  const parts = path.split(/[\\/]+/).filter(Boolean)
+  if (parts.length === 0) return ''
+  const leaf = parts[parts.length - 1]
+  if (leaf === 'Home' && parts[parts.length - 2] === 'Contents' && parts.length >= 3) {
+    return parts[parts.length - 3].replace(/\.jdk$/i, '')
+  }
+  return leaf
+}
+
+function locateJavaHome(options = {}) {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const javaName = platform === 'win32' ? 'java.exe' : 'java'
   const candidates = []
-  if (process.env.JAVA_HOME) candidates.push(process.env.JAVA_HOME)
-  const fromPath = findInPath([process.platform === 'win32' ? 'java.exe' : 'java'])
+
+  if (env.JAVA_HOME) addUnique(candidates, expandUserPath(env.JAVA_HOME, env))
+  const fromPath = findInPath([javaName], { platform, env })
   if (fromPath) {
-    const bin = dirname(fromPath)
-    if (basename(bin).toLowerCase() === 'bin') candidates.push(dirname(bin))
+    let resolved = fromPath
+    try {
+      resolved = realpathSync(fromPath)
+    } catch {
+      /* a PATH entry can disappear between discovery and use */
+    }
+    // Never treat macOS's system Java launcher as a JDK. A real JDK is found
+    // below via JAVA_HOME, Homebrew/SDKMAN links or JavaVirtualMachines.
+    const isMacLauncher =
+      platform === 'darwin' && (isMacSystemJavaLauncher(fromPath) || isMacSystemJavaLauncher(resolved))
+    if (!isMacLauncher) {
+      addUnique(candidates, javaHomeOfExecutable(resolved))
+      addUnique(candidates, javaHomeOfExecutable(fromPath))
+    }
   }
-  if (process.env.USERPROFILE) {
-    candidates.push(
-      join(process.env.USERPROFILE, '.jdks', 'ms-21.0.8'),
-      join(process.env.USERPROFILE, '.jdks', 'corretto-17.0.17'),
-    )
+
+  if (platform === 'win32') {
+    const profile = env.USERPROFILE || homeDirectory(env)
+    if (profile) {
+      addUnique(candidates, join(profile, '.jdks', 'ms-21.0.8'))
+      addUnique(candidates, join(profile, '.jdks', 'corretto-17.0.17'))
+    }
+    addUnique(candidates, 'D:\\MySoft\\Environment\\jdk\\jdk1.8.0_382')
+    addUnique(candidates, 'C:\\Program Files\\Eclipse Adoptium\\jdk-8.0.492.9-hotspot')
+    addUnique(candidates, 'D:\\MySoft\\Program\\Tools\\jdk1.8.0_382')
+  } else {
+    for (const home of candidateJavaHomes(platform, env)) addUnique(candidates, home)
   }
-  candidates.push(
-    'D:\\MySoft\\Environment\\jdk\\jdk1.8.0_382',
-    'C:\\Program Files\\Eclipse Adoptium\\jdk-8.0.492.9-hotspot',
-    'D:\\MySoft\\Program\\Tools\\jdk1.8.0_382',
-  )
+
   for (const candidate of candidates) {
     if (!candidate) continue
-    const java = join(candidate, 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
-    if (existsSync(java)) return candidate
+    if (!existsSync(join(candidate, 'bin', javaName))) continue
+    if (basename(candidate).toLowerCase() === 'current') {
+      try {
+        return realpathSync(candidate)
+      } catch {
+        /* the current symlink still points at an existing bin/java */
+      }
+    }
+    return candidate
   }
   return undefined
 }
 
-function locateMavenCmd() {
+function locateMavenCmd(options = {}) {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const names = platform === 'win32' ? ['mvn.cmd', 'mvn.bat'] : ['mvn']
   const candidates = []
-  if (process.env.MAVEN_HOME) candidates.push(join(process.env.MAVEN_HOME, 'bin', process.platform === 'win32' ? 'mvn.cmd' : 'mvn'))
-  if (process.env.M2_HOME) candidates.push(join(process.env.M2_HOME, 'bin', process.platform === 'win32' ? 'mvn.cmd' : 'mvn'))
-  const fromPath = findInPath([process.platform === 'win32' ? 'mvn.cmd' : 'mvn', process.platform === 'win32' ? 'mvn.bat' : 'mvn'])
-  if (fromPath) candidates.push(fromPath)
-  candidates.push('D:\\MySoft\\Program\\Tools\\apache-maven-3.8.6\\bin\\mvn.cmd')
+
+  for (const key of ['MAVEN_HOME', 'M2_HOME']) {
+    if (env[key]) addUnique(candidates, join(expandUserPath(env[key], env), 'bin', names[0]))
+  }
+  const fromPath = findInPath(names, { platform, env })
+  if (fromPath) addUnique(candidates, fromPath)
+  for (const dir of extraToolDirs(platform, env)) {
+    for (const name of names) addUnique(candidates, join(dir, name))
+  }
+  if (platform === 'darwin') {
+    const home = homeDirectory(env)
+    for (const base of ['/Applications', ...(home ? [join(home, 'Applications')] : [])]) {
+      for (const entry of entriesOf(base)) {
+        if (/^IntelliJ IDEA.*\.app$/.test(entry.name)) {
+          addUnique(candidates, join(base, entry.name, 'Contents', 'plugins', 'maven', 'lib', 'maven3', 'bin', 'mvn'))
+        }
+      }
+    }
+  }
+  if (platform === 'win32') addUnique(candidates, 'D:\\MySoft\\Program\\Tools\\apache-maven-3.8.6\\bin\\mvn.cmd')
   return firstExisting(candidates)
 }
 
-export function toolchainInfo() {
-  const javaHome = locateJavaHome()
-  const maven = locateMavenCmd()
+export function toolchainInfo(options = {}) {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const javaHome = locateJavaHome({ platform, env })
+  const maven = locateMavenCmd({ platform, env })
   return {
     javaHome: javaHome ?? '',
-    javaExe: javaHome ? join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : '',
+    javaLabel: javaLabelFor(javaHome),
+    javaExe: javaHome ? join(javaHome, 'bin', platform === 'win32' ? 'java.exe' : 'java') : '',
     mavenCmd: maven ?? '',
   }
 }
@@ -782,22 +945,45 @@ async function allocateDebugPort(workspace, service) {
   throw new Error(`无法为 ${service.name} 分配空闲的 JDWP 调试端口`)
 }
 
-function mavenSpawnCommand(mavenCmd, service) {
-  // The local Maven path contains no spaces. Passing this bare argv through
-  // cmd.exe avoids nested-quote failures from quoted Windows batch paths.
-  return `${mavenCmd} -B -pl ${service.moduleDirRel} -am -DskipTests -Dmaven.test.skip=true package`
+function mavenExecutableName(platform = process.platform) {
+  return platform === 'win32' ? 'mvn.cmd' : 'mvn'
+}
+
+export function missingMavenMessage(platform = process.platform) {
+  const name = mavenExecutableName(platform)
+  const hint =
+    platform === 'darwin'
+      ? '请先运行 brew install maven；若已安装，请把它的 bin 目录加入 PATH 或设置 MAVEN_HOME（桌面应用可能没有继承终端 PATH）。'
+      : '请确认已安装 Maven 并加入 PATH，或设置 MAVEN_HOME。'
+  return `未找到 Maven（${name}）。${hint}`
+}
+
+export function mavenBuildInvocation(mavenCmd, service, options = {}) {
+  const platform = options.platform ?? process.platform
+  const env = options.env ?? process.env
+  const args = ['-B', '-pl', service.moduleDirRel, '-am', '-DskipTests', '-Dmaven.test.skip=true', 'package']
+  if (platform === 'win32') {
+    // cmd.exe is still needed to execute the .cmd launcher on Windows. Keep
+    // the bare command shape that is known to work with Maven install paths
+    // without spaces.
+    const command = `${mavenCmd} ${args.join(' ')}`
+    return { file: env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', command], display: command }
+  }
+  // macOS/Linux Maven is an executable shell script; passing an argv array
+  // directly avoids cmd.exe entirely and preserves spaces in install paths.
+  return { file: mavenCmd, args, display: `${mavenCmd} ${args.join(' ')}` }
 }
 
 function runMavenBuild(runtime, service, token) {
   const info = toolchainInfo()
-  if (!info.mavenCmd) throw new Error('未找到 Maven（mvn.cmd）')
-  const command = mavenSpawnCommand(info.mavenCmd, service)
-  meta(runtime, `构建: ${command}`)
+  if (!info.mavenCmd) throw new Error(missingMavenMessage(process.platform))
+  const invocation = mavenBuildInvocation(info.mavenCmd, service)
+  meta(runtime, `构建: ${invocation.display}`)
   return new Promise((resolveBuild, rejectBuild) => {
     let settled = false
     let child
     try {
-      child = spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', command], {
+      child = spawn(invocation.file, invocation.args, {
         cwd: runtime.service.projectRoot || service.moduleDir,
         env: childEnv(info.javaHome),
         windowsHide: true,
@@ -921,7 +1107,8 @@ async function startJob(workspace, service, runtime, token) {
   const info = toolchainInfo()
   if (!info.javaExe) {
     runtime.status = 'failed'
-    runtime.error = '未找到可用的 JDK（java.exe）'
+    const javaName = process.platform === 'win32' ? 'java.exe' : 'java'
+    runtime.error = `未找到可用的 JDK（${javaName}）。请确认已安装 JDK 并设置 JAVA_HOME，或将其 bin 目录加入 PATH。`
     runtime.endedAt = Date.now()
     meta(runtime, runtime.error)
     closeLog(runtime)

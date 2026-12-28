@@ -1587,7 +1587,11 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'jc-side-foot', title: data ? data.projectRoot || data.workspace : '' },
             h('b', null, data && data.projectName ? data.projectName : 'Spring Boot'),
-            h('span', null, data && data.toolchain && data.toolchain.javaHome ? `JDK · ${data.toolchain.javaHome.split(/[\\\\/]/).pop()}` : ''),
+            h(
+              'span',
+              { title: data && data.toolchain && data.toolchain.javaHome ? `JDK: ${data.toolchain.javaHome}` : '' },
+              data && data.toolchain && data.toolchain.javaLabel ? `JDK · ${data.toolchain.javaLabel}` : '',
+            ),
           ),
         ),
         h('main', { className: 'jc-main' }, renderMain()),
