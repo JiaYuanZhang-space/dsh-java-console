@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "SpringDock — Spring Boot service cockpit",
+    "description": "SpringDock discovers Spring Boot modules and lets you group, drag, run, debug, and stream logs from a theme-aware IDEA-like cockpit inside DSH.",
+    "detail": "docs/DETAIL.md"
+  }
+}

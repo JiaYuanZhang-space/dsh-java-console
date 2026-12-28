@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-java-console
+      name: '@local/dsh-java-console'
