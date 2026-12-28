@@ -1556,6 +1556,20 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const toolchain = data && data.toolchain ? data.toolchain : null
+      const javaMismatch = Boolean(toolchain && toolchain.javaRequired && toolchain.javaHome && !toolchain.javaCompatible)
+      const javaMissing = Boolean(toolchain && toolchain.javaRequired && !toolchain.javaHome)
+      const jdkText = toolchain && toolchain.javaLabel
+        ? `JDK · ${toolchain.javaLabel}${javaMismatch ? `（需要 JDK ${toolchain.javaRequired}）` : ''}`
+        : javaMissing
+          ? `JDK · 未找到（需要 JDK ${toolchain.javaRequired}）`
+          : ''
+      const jdkTitle = toolchain && toolchain.javaHome
+        ? `${javaMismatch ? `项目要求 JDK ${toolchain.javaRequired}；` : ''}JDK: ${toolchain.javaHome}`
+        : javaMissing
+          ? `项目要求 JDK ${toolchain.javaRequired}，但当前未找到可用的 JDK`
+          : ''
+
       return h(
         'div',
         { className: 'jc-root', ref: rootRef, 'data-dsh-java-console': 'true' },
@@ -1589,8 +1603,11 @@ window.__ModuleLoader__.load({
             h('b', null, data && data.projectName ? data.projectName : 'Spring Boot'),
             h(
               'span',
-              { title: data && data.toolchain && data.toolchain.javaHome ? `JDK: ${data.toolchain.javaHome}` : '' },
-              data && data.toolchain && data.toolchain.javaLabel ? `JDK · ${data.toolchain.javaLabel}` : '',
+              {
+                title: jdkTitle,
+                style: javaMismatch || javaMissing ? { color: 'var(--jc-red-text)' } : undefined,
+              },
+              jdkText,
             ),
           ),
         ),

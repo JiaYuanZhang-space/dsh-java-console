@@ -6,6 +6,7 @@ SpringDock 是自研的本地 Spring Boot 服务驾驶舱，用来替代“只�
 
 - 兼容 DSH `0.3.0-rc.3` 与 `0.4.0-rc.1`：0.4.0-rc.1 的 Host/Client API 与主题 token 经核对未破坏本插件所用表面。
 - 左下角显示真实 JDK 发行版名（如 `JDK · temurin-21`、`JDK · openjdk@21`）；macOS 的 `/usr/bin/java` 系统启动器不会被误当成 JDK 目录，鼠标悬停可查看完整 `javaHome`。
+- 按项目根 `pom.xml` 的 `maven.compiler.release` / `java.version` / `maven.compiler.source` 选择匹配主版本的 JDK；本机会枚举多个 JDK（如同时装了 JDK 8/17/21）优先选匹配项。若没有匹配 JDK，底部会以红色提示“需要 JDK N”，启动时提前给出明确错误，不再把不兼容 JDK 送进 Maven 编译。
 - 界面样式取自 DSH 的 `--dsw-alias-*` 主题 token，会随软件在浅色/深色主题之间自动切换，无需单独设置。
 - 打开会话顶部的「SpringDock」视图，自动识别当前工作区里的 Maven Spring Boot 模块。
 - 左侧是 `Spring Boot → 常用模块 → 应用` 的树形列表；右侧是控制台。

@@ -541,13 +541,38 @@ function candidateJavaHomes(platform, env) {
         if (/^openjdk(?:@\d+)?$/.test(entry.name)) add(join(prefix, 'opt', entry.name))
       }
     }
-    if (home) add(join(home, '.sdkman', 'candidates', 'java', 'current'))
+    if (home) {
+      add(join(home, '.sdkman', 'candidates', 'java', 'current'))
+      // SDKMAN keeps every installed JDK beside `current`; enumerate them so
+      // a project pinned to Java 8 can still pick its matching JDK when the
+      // shell's current choice is 17 or 21.
+      for (const entry of entriesOf(join(home, '.sdkman', 'candidates', 'java'))) {
+        add(join(home, '.sdkman', 'candidates', 'java', entry.name))
+      }
+      for (const entry of entriesOf(join(home, '.asdf', 'installs', 'java'))) {
+        add(join(home, '.asdf', 'installs', 'java', entry.name))
+      }
+      for (const entry of entriesOf(join(home, '.local', 'share', 'mise', 'installs', 'java'))) {
+        add(join(home, '.local', 'share', 'mise', 'installs', 'java', entry.name))
+      }
+    }
     for (const base of ['/Applications', ...(home ? [join(home, 'Applications')] : [])]) {
       for (const entry of entriesOf(base)) {
         if (/^IntelliJ IDEA.*\.app$/.test(entry.name)) add(join(base, entry.name, 'Contents', 'jbr', 'Contents', 'Home'))
       }
     }
-  } else if (platform !== 'win32') {
+  } else if (platform === 'win32') {
+    const profile = env.USERPROFILE || homeDirectory(env)
+    const roots = []
+    if (profile) roots.push(join(profile, '.jdks'))
+    const programFiles = env.ProgramFiles || env.PROGRAMFILES
+    if (programFiles) {
+      roots.push(join(programFiles, 'Eclipse Adoptium'), join(programFiles, 'Java'), join(programFiles, 'Microsoft'))
+    }
+    for (const root of roots) {
+      for (const entry of entriesOf(root)) add(join(root, entry.name))
+    }
+  } else {
     for (const entry of entriesOf('/usr/lib/jvm')) add(join('/usr/lib/jvm', entry.name))
   }
   return homes
@@ -585,7 +610,55 @@ function javaLabelFor(javaHome) {
   return leaf
 }
 
-function locateJavaHome(options = {}) {
+function parseJavaMajor(value) {
+  const text = unquote(value).trim()
+  const match = /^(\d+)(?:\.(\d+))?/.exec(text)
+  if (!match) return undefined
+  const first = Number(match[1])
+  // Java 8 and earlier use the "1.8" form; 9+ use the major directly.
+  return first === 1 && match[2] !== undefined ? Number(match[2]) : first
+}
+
+function projectJavaRequirement(projectRoot) {
+  if (!projectRoot) return undefined
+  let pom
+  try {
+    pom = readFileSync(join(projectRoot, 'pom.xml'), 'utf8')
+  } catch {
+    return undefined
+  }
+  for (const name of ['maven.compiler.release', 'java.version', 'maven.compiler.source', 'maven.compiler.target']) {
+    const escaped = name.replace(/\./g, '\\.')
+    const value = new RegExp(`<${escaped}>\\s*([^<]+?)\\s*</${escaped}>`).exec(pom)?.[1]
+    const major = parseJavaMajor(value ?? '')
+    if (major !== undefined) return major
+  }
+  return undefined
+}
+
+function javaMajorFromLabel(label) {
+  if (!label) return undefined
+  const compact = label.replace(/^openjdk@/i, '')
+  const direct = parseJavaMajor(compact)
+  if (direct !== undefined) return direct
+  const match =
+    /(?:jdk|java|openjdk|temurin|zulu|corretto|jbr|graalvm|liberica|semeru|oracle|ms)[@_-]?(\d+(?:\.\d+)?)/i.exec(label)
+  return match ? parseJavaMajor(match[1]) : undefined
+}
+
+function javaMajorForHome(javaHome) {
+  try {
+    const release = readFileSync(join(javaHome, 'release'), 'utf8')
+    const version = /^\s*JAVA_VERSION\s*=\s*"?([^"\r\n]+)"?/m.exec(release)?.[1]
+    const major = parseJavaMajor(version ?? '')
+    if (major !== undefined) return major
+  } catch {
+    /* some minimal JDKs omit release; fall back to the directory name */
+  }
+  return javaMajorFromLabel(javaLabelFor(javaHome))
+}
+
+function availableJavaHomes(options = {}) {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
   const javaName = platform === 'win32' ? 'java.exe' : 'java'
@@ -619,23 +692,33 @@ function locateJavaHome(options = {}) {
     addUnique(candidates, 'D:\\MySoft\\Environment\\jdk\\jdk1.8.0_382')
     addUnique(candidates, 'C:\\Program Files\\Eclipse Adoptium\\jdk-8.0.492.9-hotspot')
     addUnique(candidates, 'D:\\MySoft\\Program\\Tools\\jdk1.8.0_382')
-  } else {
-    for (const home of candidateJavaHomes(platform, env)) addUnique(candidates, home)
   }
+  for (const home of candidateJavaHomes(platform, env)) addUnique(candidates, home)
 
+  const available = []
+  const seen = new Set()
   for (const candidate of candidates) {
     if (!candidate) continue
     if (!existsSync(join(candidate, 'bin', javaName))) continue
+    let home = candidate
     if (basename(candidate).toLowerCase() === 'current') {
       try {
-        return realpathSync(candidate)
+        home = realpathSync(candidate)
       } catch {
         /* the current symlink still points at an existing bin/java */
       }
     }
-    return candidate
+    let key = resolve(home)
+    try {
+      key = realpathSync(home)
+    } catch {
+      /* an installed JDK normally resolves; the lexical key is still unique */
+    }
+    if (seen.has(key)) continue
+    seen.add(key)
+    available.push({ home, label: javaLabelFor(home), major: javaMajorForHome(home) })
   }
-  return undefined
+  return available
 }
 
 function locateMavenCmd(options = {}) {
@@ -669,12 +752,18 @@ function locateMavenCmd(options = {}) {
 export function toolchainInfo(options = {}) {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const javaHome = locateJavaHome({ platform, env })
+  const required = options.requiredJavaMajor ?? projectJavaRequirement(options.projectRoot)
+  const available = availableJavaHomes({ platform, env })
+  const matched = required === undefined ? undefined : available.find((item) => item.major === required)
+  const chosen = matched ?? available[0]
   const maven = locateMavenCmd({ platform, env })
   return {
-    javaHome: javaHome ?? '',
-    javaLabel: javaLabelFor(javaHome),
-    javaExe: javaHome ? join(javaHome, 'bin', platform === 'win32' ? 'java.exe' : 'java') : '',
+    javaHome: chosen?.home ?? '',
+    javaLabel: chosen?.label ?? '',
+    javaExe: chosen ? join(chosen.home, 'bin', platform === 'win32' ? 'java.exe' : 'java') : '',
+    javaMajor: chosen?.major ?? null,
+    javaRequired: required ?? null,
+    javaCompatible: required === undefined ? Boolean(chosen) : Boolean(matched),
     mavenCmd: maven ?? '',
   }
 }
@@ -958,6 +1047,18 @@ export function missingMavenMessage(platform = process.platform) {
   return `未找到 Maven（${name}）。${hint}`
 }
 
+export function missingJdkMessage(platform = process.platform, requiredJava) {
+  const name = platform === 'win32' ? 'java.exe' : 'java'
+  const requirement = requiredJava ? `（项目需要 JDK ${requiredJava}）` : ''
+  return `未找到可用的 JDK（${name}）${requirement}。请安装匹配的 JDK 并设置 JAVA_HOME，或把它的 bin 目录加入 PATH。`
+}
+
+export function incompatibleJavaMessage(info) {
+  if (!info.javaRequired || info.javaCompatible) return ''
+  const current = info.javaLabel ? `JDK ${info.javaMajor ?? '?'}（${info.javaLabel}）` : '未找到 JDK'
+  return `项目要求 JDK ${info.javaRequired}，但当前选中 ${current}。请安装 JDK ${info.javaRequired} 后重新加载插件，或把 JAVA_HOME 指向对应的 JDK。`
+}
+
 export function mavenBuildInvocation(mavenCmd, service, options = {}) {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
@@ -975,8 +1076,10 @@ export function mavenBuildInvocation(mavenCmd, service, options = {}) {
 }
 
 function runMavenBuild(runtime, service, token) {
-  const info = toolchainInfo()
+  const info = toolchainInfo({ projectRoot: service.projectRoot || service.moduleDir })
   if (!info.mavenCmd) throw new Error(missingMavenMessage(process.platform))
+  if (!info.javaExe) throw new Error(missingJdkMessage(process.platform, info.javaRequired))
+  if (!info.javaCompatible) throw new Error(incompatibleJavaMessage(info))
   const invocation = mavenBuildInvocation(info.mavenCmd, service)
   meta(runtime, `构建: ${invocation.display}`)
   return new Promise((resolveBuild, rejectBuild) => {
@@ -1104,11 +1207,10 @@ async function startJob(workspace, service, runtime, token) {
     closeLog(runtime)
     return
   }
-  const info = toolchainInfo()
+  const info = toolchainInfo({ projectRoot: service.projectRoot || service.moduleDir })
   if (!info.javaExe) {
     runtime.status = 'failed'
-    const javaName = process.platform === 'win32' ? 'java.exe' : 'java'
-    runtime.error = `未找到可用的 JDK（${javaName}）。请确认已安装 JDK 并设置 JAVA_HOME，或将其 bin 目录加入 PATH。`
+    runtime.error = missingJdkMessage(process.platform, info.javaRequired)
     runtime.endedAt = Date.now()
     meta(runtime, runtime.error)
     closeLog(runtime)
@@ -1332,7 +1434,7 @@ export function getState(workspace, preferredId) {
     logs,
     logFile: selectedRuntime?.logFile ?? selected?.logFile ?? '',
     fromHistory: selectedRuntime?.fromHistory === true,
-    toolchain: toolchainInfo(),
+    toolchain: toolchainInfo({ projectRoot: found.projectRoot }),
   }
 }
 
