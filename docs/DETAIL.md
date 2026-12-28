@@ -4,6 +4,7 @@ SpringDock 是自研的本地 Spring Boot 服务驾驶舱，用来替代“只�
 
 ## 当前试用版能力
 
+- 兼容 DSH `0.3.0-rc.3` 与 `0.4.0-rc.1`：0.4.0-rc.1 的 Host/Client API 与主题 token 经核对未破坏本插件所用表面。
 - 界面样式取自 DSH 的 `--dsw-alias-*` 主题 token，会随软件在浅色/深色主题之间自动切换，无需单独设置。
 - 打开会话顶部的「SpringDock」视图，自动识别当前工作区里的 Maven Spring Boot 模块。
 - 左侧是 `Spring Boot → 常用模块 → 应用` 的树形列表；右侧是控制台。
