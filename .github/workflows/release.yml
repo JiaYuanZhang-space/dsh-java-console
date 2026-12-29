@@ -1,0 +1,72 @@
+name: Publish SpringDock release assets
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: springdock-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install icon renderer
+        run: npm install --no-save --no-package-lock --ignore-scripts sharp@0.35.5
+
+      - name: Render GitHub-hosted PNG icons
+        run: node scripts/render-icons.mjs
+
+      - name: Check generated icons
+        run: file assets/icon-512.png assets/icon-180.png assets/icon-96.png
+
+      - name: Save generated PNG icons to the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/icon-512.png assets/icon-180.png assets/icon-96.png
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): add GitHub-hosted PNG icons"
+            git push origin HEAD:main
+          fi
+
+      - name: Build stable-name release tarball
+        run: |
+          mkdir -p dist
+          npm pack --ignore-scripts --pack-destination dist
+          built="$(find dist -maxdepth 1 -name '*.tgz' -print -quit)"
+          cp "$built" dist/dsh-java-console.tgz
+          tar -tzf dist/dsh-java-console.tgz | grep -q '^package/README.md$'
+          tar -tzf dist/dsh-java-console.tgz | grep -q '^package/assets/icon-512.png$'
+          tar -tzf dist/dsh-java-console.tgz | grep -q '^package/LICENSE$'
+
+      - name: Publish release with fixed asset name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node --input-type=commonjs -p "require('./package.json').version")"
+          TAG="v${VERSION}"
+          ASSET="dsh-java-console.tgz"
+          COMMIT="$(git rev-parse HEAD)"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$ASSET"; then
+              echo "Release $TAG already has $ASSET; nothing to publish."
+              exit 0
+            fi
+            gh release upload "$TAG" "dist/$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "dist/$ASSET" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "SpringDock $TAG" --generate-notes
+          fi
