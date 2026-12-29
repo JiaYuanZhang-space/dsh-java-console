@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "SpringDock — Spring Boot service cockpit",
-    "description": "SpringDock discovers Spring Boot modules and lets you group, drag, run, debug, and stream logs from a theme-aware IDEA-like cockpit inside DSH.",
+    "description": "SpringDock discovers Spring Boot modules, lets you pick JDK/Maven, batch-build and run services in parallel, stream logs, and fork a session from selected logs.",
     "detail": "docs/DETAIL.md"
   }
 }

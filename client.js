@@ -37,6 +37,12 @@ window.__ModuleLoader__.load({
       chevr: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
       search:
         'M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
+      fork:
+        'M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4h-6zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3L10 4z',
+      settings:
+        'M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39 1a7.4 7.4 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.49-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54a7.4 7.4 0 0 0-1.62.94l-2.39-1a.5.5 0 0 0-.61.22L3.59 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.43 7.43 0 0 0 0 1.88L3.71 14.52a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-1a7.4 7.4 0 0 0 1.62.94l.36 2.54a.5.5 0 0 0 .49.42h3.84a.5.5 0 0 0 .49-.42l.36-2.54a7.4 7.4 0 0 0 1.62-.94l2.39 1a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z',
+      trash:
+        'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4h-3.5z',
     }
 
     const CSS = `
@@ -114,6 +120,12 @@ window.__ModuleLoader__.load({
     .jc-ib.jc-restart{color:var(--jc-text-2)}
     .jc-ib.jc-debugbtn{color:var(--jc-purple-text)}
     .jc-ib.jc-editbtn{width:24px;height:24px;color:var(--jc-muted)}
+    .jc-ib.jc-delbtn{width:24px;height:24px;color:var(--jc-muted)}
+    .jc-ib.jc-delbtn:hover:not(:disabled){color:var(--jc-red-text);background:var(--jc-red-soft)}
+    .jc-newbtn{display:inline-flex;align-items:center;gap:2px;height:26px;padding:0 7px 0 4px;border:1px solid var(--jc-line);border-radius:6px;background:transparent;color:var(--jc-text-2);font-size:11px;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+    .jc-newbtn:hover:not(:disabled){background:var(--jc-hover);color:var(--jc-text);border-color:var(--jc-border-strong)}
+    .jc-newbtn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--jc-focus-ring)}
+    .jc-newbtn:disabled{opacity:.3;cursor:default}
     .jc-tree{flex:1;min-height:0;overflow:auto;padding:5px 0 12px}
     .jc-row{display:flex;align-items:center;height:28px;white-space:nowrap;cursor:pointer;user-select:none;outline:none}
     .jc-row:hover{background:var(--jc-hover)}
@@ -126,7 +138,7 @@ window.__ModuleLoader__.load({
     .jc-grow .jc-sw{color:var(--jc-green)}
     .jc-ganame{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--jc-text)}
     .jc-gcount{font-size:11px;color:var(--jc-subtle);margin-left:2px}
-    .jc-gactions{margin-left:auto;display:inline-flex;align-items:center;gap:0;opacity:.2;transition:opacity .12s}
+    .jc-gactions{margin-left:auto;display:inline-flex;align-items:center;gap:0;opacity:.55;transition:opacity .12s}
     .jc-grow:hover .jc-gactions,.jc-grow:focus-within .jc-gactions{opacity:1}
     .jc-gactions .jc-ib{width:24px;height:24px}
     .jc-gactions .jc-ib.jc-play{color:var(--jc-green-text)}
@@ -150,6 +162,15 @@ window.__ModuleLoader__.load({
     .jc-side-foot{height:29px;flex:none;display:flex;align-items:center;gap:7px;padding:0 12px;border-top:1px solid var(--jc-line-soft);color:var(--jc-subtle);font-size:11px;white-space:nowrap;overflow:hidden}
     .jc-side-foot b{color:var(--jc-text-2);font-weight:500;overflow:hidden;text-overflow:ellipsis}
     .jc-side-foot span:last-child{overflow:hidden;text-overflow:ellipsis}
+    .jc-select{width:100%;height:32px;border:1px solid var(--jc-line);border-radius:5px;background:var(--jc-field-bg);color:var(--jc-text);outline:none;padding:0 7px;font-size:13px}
+    .jc-select:focus{border-color:var(--jc-blue);box-shadow:0 0 0 1px var(--jc-focus-soft)}
+    .jc-settings-summary{padding:8px 10px;margin:2px 0 10px;border:1px solid var(--jc-line);border-radius:6px;background:var(--jc-field-bg);color:var(--jc-text-2);font-size:12px;line-height:1.65}
+    .jc-settings-summary b{color:var(--jc-text);font-weight:500}
+    .jc-settings-links{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:10px;padding-top:9px;border-top:1px solid var(--jc-line-soft);color:var(--jc-subtle);font-size:11px}
+    .jc-settings-links a{color:var(--jc-accent-text);text-decoration:none;border-bottom:1px dashed currentColor}
+    .jc-fork-fab{position:absolute;z-index:180;display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 10px;border:1px solid var(--jc-blue);border-radius:6px;background:var(--jc-panel-2);color:var(--jc-text);box-shadow:0 5px 18px rgba(0,0,0,.4);font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap}
+    .jc-fork-fab:hover:not(:disabled){background:var(--jc-selected)}
+    .jc-fork-fab:disabled{opacity:.6;cursor:default}
     .jc-empty-side{padding:22px 14px;color:var(--jc-muted);font-size:12px;line-height:1.7}
     .jc-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--jc-console)}
     .jc-main-head{height:42px;flex:none;display:flex;align-items:center;gap:9px;padding:0 11px;border-bottom:1px solid var(--jc-line);background:var(--jc-panel-2)}
@@ -476,6 +497,38 @@ window.__ModuleLoader__.load({
       return groups
     }
 
+    let runtimeContext = null
+
+    function clientService(ctx, name) {
+      if (!ctx) return undefined
+      try {
+        const viaGet = typeof ctx.get === 'function' ? ctx.get(name) : undefined
+        return viaGet ?? ctx[name]
+      } catch {
+        return undefined
+      }
+    }
+
+    function buildLogForkPrompt(service, projectName, snippet) {
+      const lines = [
+        '我在 SpringDock 里选中了下面这段服务日志，请帮我检索问题原因并修复问题。',
+        '',
+        `服务：${service.name}${service.mainClass ? `（${service.mainClass}）` : ''}`,
+        `模块：${service.moduleDirRel || service.moduleDir || ''}`,
+        `端口：${service.port}`,
+        `当前状态：${STATUS_TEXT[service.status] || service.status || '未知'}`,
+        `工程：${projectName || ''}`,
+        '',
+        '选中日志：',
+        '```text',
+        snippet,
+        '```',
+        '',
+        '请结合当前 DSH 会话上下文和项目源码定位根因；先说明判断依据，再直接修复你确认的问题并做必要验证。若信息不足，请明确说明还需要检查什么。',
+      ]
+      return lines.join('\n')
+    }
+
     function JavaConsoleView(props) {
       const sessionId = props.sessionId
       const [data, setData] = useState(null)
@@ -491,6 +544,10 @@ window.__ModuleLoader__.load({
       const [collapsed, setCollapsed] = useState({})
       const [groups, setGroups] = useState(null)
       const [dialog, setDialog] = useState(null)
+      const [toolDialog, setToolDialog] = useState(null)
+      const [deleteTarget, setDeleteTarget] = useState(null)
+      const [logSelection, setLogSelection] = useState(null)
+      const [forking, setForking] = useState(false)
       const [dragState, setDragState] = useState(null)
       const [dropHint, setDropHint] = useState(null)
       const [menu, setMenu] = useState(null)
@@ -506,6 +563,10 @@ window.__ModuleLoader__.load({
         setActionError('')
         setGroups(null)
         setDialog(null)
+        setToolDialog(null)
+        setDeleteTarget(null)
+        setLogSelection(null)
+        setForking(false)
         setDragState(null)
         setDropHint(null)
         setMenu(null)
@@ -645,6 +706,107 @@ window.__ModuleLoader__.load({
             return next
           })
           setTick((value) => value + 1)
+        }
+      }
+
+      function openToolchainDialog() {
+        const tc = (data && data.toolchain) || {}
+        const saved = (data && data.toolchainSettings) || { jdk: 'auto', maven: 'auto' }
+        const jdkKnown = (tc.javaOptions || []).some((option) => option.home === saved.jdk)
+        const mavenKnown = (tc.mavenOptions || []).includes(saved.maven)
+        setToolDialog({
+          jdk: saved.jdk === 'auto' || jdkKnown ? saved.jdk : '__custom__',
+          maven: saved.maven === 'auto' || mavenKnown ? saved.maven : '__custom__',
+          jdkCustom: saved.jdk === 'auto' || jdkKnown ? '' : saved.jdk,
+          mavenCustom: saved.maven === 'auto' || mavenKnown ? '' : saved.maven,
+          saving: false,
+          error: '',
+        })
+      }
+
+      async function saveToolchainDialog() {
+        if (!toolDialog || toolDialog.saving) return
+        const jdk = toolDialog.jdk === '__custom__' ? toolDialog.jdkCustom.trim() : toolDialog.jdk
+        const maven = toolDialog.maven === '__custom__' ? toolDialog.mavenCustom.trim() : toolDialog.maven
+        if (!jdk) {
+          setToolDialog((prev) => (prev ? { ...prev, error: '请输入 JDK 目录路径，或选择“自动检测”。' } : prev))
+          return
+        }
+        if (!maven) {
+          setToolDialog((prev) => (prev ? { ...prev, error: '请输入 Maven 可执行文件路径，或选择“自动检测”。' } : prev))
+          return
+        }
+        setToolDialog((prev) => (prev ? { ...prev, saving: true, error: '' } : prev))
+        try {
+          const res = await fetch(`${API}/action`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, action: 'settings.save', serviceId: selectedId || '', settings: { jdk, maven } }),
+          })
+          const json = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }))
+          if (!res.ok || json.ok === false) throw new Error(json.error || '保存工具链设置失败')
+          setToolDialog(null)
+          setActionError('')
+          setTick((value) => value + 1)
+        } catch (error) {
+          setToolDialog((prev) =>
+            prev ? { ...prev, saving: false, error: error instanceof Error ? error.message : String(error) } : prev,
+          )
+        }
+      }
+
+      function captureLogSelection(event) {
+        const selection = typeof window.getSelection === 'function' ? window.getSelection() : null
+        const text = selection ? String(selection.toString() || '').trim() : ''
+        if (!text) {
+          setLogSelection(null)
+          return
+        }
+        const anchor = selection.anchorNode
+        if (!anchor || !consoleRef.current || !consoleRef.current.contains(anchor)) return
+        const rect = rootRef.current ? rootRef.current.getBoundingClientRect() : { left: 0, top: 0, width: 800, height: 500 }
+        const left = Math.max(8, Math.min((rect.width || 800) - 205, (event.clientX || 0) - (rect.left || 0) + 8))
+        const top = Math.max(8, Math.min((rect.height || 500) - 40, (event.clientY || 0) - (rect.top || 0) + 12))
+        const clipped = text.length > 16000 ? `${text.slice(0, 16000)}\n…（选区过长，已截断）` : text
+        setLogSelection({ text: clipped, left, top })
+      }
+
+      async function forkFromSelection() {
+        if (!logSelection || !selected || forking) return
+        setForking(true)
+        setActionError('')
+        try {
+          const sessions = clientService(runtimeContext, 'sessions')
+          const uiWorkspace = clientService(runtimeContext, 'uiWorkspace')
+          if (!sessions) throw new Error('DSH 会话服务不可用，无法创建分叉会话')
+          let childId
+          if (uiWorkspace && typeof uiWorkspace.forkSession === 'function') {
+            childId = await uiWorkspace.forkSession(sessionId)
+          } else if (typeof sessions.fork === 'function') {
+            childId = await sessions.fork({ sessionId, increaseTitle: true })
+          } else {
+            throw new Error('当前 DSH 版本不支持会话分叉')
+          }
+          const prompt = buildLogForkPrompt(selected, data && data.projectName, logSelection.text)
+          if (typeof sessions.using !== 'function') throw new Error('当前 DSH 版本不支持向分叉会话发送请求')
+          const result = await sessions.using(childId, { source: 'controllerOperation' }, async (reference) => {
+            const binding = await reference.ready
+            return binding.session.prompt([{ type: 'text', text: prompt }], 'queue')
+          })
+          if (result && result.ok === false) {
+            const problem = result.error || {}
+            throw new Error(problem.message || problem.code || '向分叉会话发送排查请求失败')
+          }
+          setLogSelection(null)
+          if (uiWorkspace && typeof uiWorkspace.openSession === 'function') {
+            uiWorkspace.openSession(childId)
+          } else {
+            setActionError(`已创建分叉会话 ${childId}，请到左侧会话列表打开它。`)
+          }
+        } catch (error) {
+          setActionError(error instanceof Error ? error.message : String(error))
+        } finally {
+          setForking(false)
         }
       }
 
@@ -859,7 +1021,7 @@ window.__ModuleLoader__.load({
         if (!rootEl) return
         const rect = rootEl.getBoundingClientRect()
         const menuWidth = 250
-        const menuHeight = payload.kind === 'service' ? 230 : 196
+        const menuHeight = payload.kind === 'service' ? 230 : 228
         let x = event.clientX - rect.left
         let y = event.clientY - rect.top
         if (x + menuWidth > rect.width - 4) x = rect.width - menuWidth - 4
@@ -898,18 +1060,20 @@ window.__ModuleLoader__.load({
 
       function openCreateGroup() {
         setMenu(null)
+        setDeleteTarget(null)
         setDialog({ mode: 'create', name: '', ids: [] })
       }
 
       function openEditGroup(group) {
         setMenu(null)
+        setDeleteTarget(null)
         setDialog({ mode: 'edit', id: group.id, name: group.name, ids: [...group.serviceIds] })
       }
 
       function saveGroup() {
         if (!dialog) return
-        const name = dialog.name.trim()
-        if (!name || dialog.ids.length === 0) return
+        const name = dialog.name.trim().replace(/\s+/g, ' ')
+        if (!name) return
         const previous = cloneGroups(groups || [])
         const chosen = new Set(dialog.ids)
         const next = previous.map((group) => ({
@@ -920,21 +1084,35 @@ window.__ModuleLoader__.load({
           for (const group of next) {
             if (group.id === dialog.id) {
               group.name = name
-              group.serviceIds = [...dialog.ids]
+              group.serviceIds = [...chosen]
             }
           }
         } else {
-          next.push({ id: `g-${Date.now().toString(36)}`, name, serviceIds: [...dialog.ids] })
+          next.push({ id: `g-${Date.now().toString(36)}`, name, serviceIds: [...chosen] })
         }
         setDialog(null)
         void persistGroups(next, { previous })
       }
 
+      function requestDeleteGroup(group) {
+        if (!group) return
+        setMenu(null)
+        setDialog(null)
+        setDeleteTarget({ id: group.id, name: group.name, count: Array.isArray(group.serviceIds) ? group.serviceIds.length : 0 })
+      }
+
       function deleteGroup() {
         if (!dialog || dialog.mode !== 'edit') return
+        const actual = (groups || []).find((group) => group.id === dialog.id)
+        requestDeleteGroup(actual || { id: dialog.id, name: dialog.name, serviceIds: dialog.ids || [] })
+      }
+
+      function confirmDeleteGroup() {
+        if (!deleteTarget) return
         const previous = cloneGroups(groups || [])
-        const next = previous.filter((group) => group.id !== dialog.id)
-        setDialog(null)
+        const next = previous.filter((group) => group.id !== deleteTarget.id)
+        setDeleteTarget(null)
+        if (next.length === previous.length) return
         void persistGroups(next, { previous })
       }
 
@@ -1024,9 +1202,14 @@ window.__ModuleLoader__.load({
               role: 'treeitem',
               tabIndex: 0,
               'aria-expanded': !isCollapsed,
-              title: synthetic ? '未分组：把模块拖到这里可移出原分组；右键批量操作' : '按住拖动可调整分组顺序；右键批量启动、停止或编辑',
+              title: synthetic ? '未分组：把模块拖到这里可移出原分组；右键批量操作' : '按住拖动可调整顺序；右键或行尾按钮可重命名、删除；双击也可编辑',
               draggable: !synthetic,
               onClick: () => toggleCollapsed(group.id),
+              onDoubleClick: (event) => {
+                if (synthetic) return
+                event.stopPropagation()
+                openEditGroup(group)
+              },
               onContextMenu: (event) => openMenuAt(event, { kind: 'group', id: group.id, synthetic }),
               onDragStart: synthetic
                 ? undefined
@@ -1073,13 +1256,24 @@ window.__ModuleLoader__.load({
                 ? null
                 : h(IconButton, {
                     icon: 'edit',
-                    label: `编辑分组「${group.name}」`,
+                    label: `重命名或编辑分组「${group.name}」`,
                     className: 'jc-editbtn',
                     onClick: (event) => {
                       event.stopPropagation()
                       openEditGroup(group)
                     },
               }),
+              synthetic
+                ? null
+                : h(IconButton, {
+                    icon: 'trash',
+                    label: `删除分组「${group.name}」`,
+                    className: 'jc-delbtn',
+                    onClick: (event) => {
+                      event.stopPropagation()
+                      requestDeleteGroup(group)
+                    },
+                  }),
             ),
           ),
           isCollapsed
@@ -1331,6 +1525,7 @@ window.__ModuleLoader__.load({
                     role: 'log',
                     'aria-live': follow ? 'polite' : 'off',
                     'aria-label': `${selected.name} 控制台日志`,
+                    onMouseUp: captureLogSelection,
                     onWheel: () => {
                       if (follow) setFollow(false)
                     },
@@ -1339,6 +1534,191 @@ window.__ModuleLoader__.load({
                     h('div', { key: `${selected.id}-${index}`, className: 'jc-logline', 'data-level': levelOf(line) }, line === '' ? ' ' : line),
                   ),
                 ),
+          ),
+        )
+      }
+
+      function renderToolDialog() {
+        if (!toolDialog) return null
+        const tc = (data && data.toolchain) || {}
+        const javaOptions = Array.isArray(tc.javaOptions) ? tc.javaOptions : []
+        const mavenOptions = Array.isArray(tc.mavenOptions) ? tc.mavenOptions : []
+        const update = (patch) => setToolDialog((prev) => (prev ? { ...prev, ...patch } : prev))
+        const jdkSelectValue = toolDialog.jdk
+        const mavenSelectValue = toolDialog.maven
+        const jdkOptionNodes = [
+          h('option', { key: 'auto-jdk', value: 'auto' }, `自动（按项目 POM 选择${tc.javaRequired ? `：需要 JDK ${tc.javaRequired}` : ''}）`),
+          ...javaOptions.map((option) =>
+            h('option', { key: `jdk-${option.home}`, value: option.home, title: option.home }, `JDK ${option.major ?? '?'} · ${option.label}`),
+          ),
+        ]
+        if (
+          jdkSelectValue !== 'auto' &&
+          jdkSelectValue !== '__custom__' &&
+          !javaOptions.some((option) => option.home === jdkSelectValue)
+        ) {
+          jdkOptionNodes.push(h('option', { key: 'jdk-missing', value: jdkSelectValue }, `已保存但未检测到：${jdkSelectValue}`))
+        }
+        jdkOptionNodes.push(h('option', { key: 'jdk-custom', value: '__custom__' }, '自定义 JDK 路径…'))
+
+        const mavenOptionNodes = [
+          h('option', { key: 'auto-maven', value: 'auto' }, '自动检测'),
+          ...mavenOptions.map((path) => h('option', { key: `maven-${path}`, value: path, title: path }, path)),
+        ]
+        if (
+          mavenSelectValue !== 'auto' &&
+          mavenSelectValue !== '__custom__' &&
+          !mavenOptions.includes(mavenSelectValue)
+        ) {
+          mavenOptionNodes.push(h('option', { key: 'maven-missing', value: mavenSelectValue }, `已保存但未检测到：${mavenSelectValue}`))
+        }
+        mavenOptionNodes.push(h('option', { key: 'maven-custom', value: '__custom__' }, '自定义 Maven 路径…'))
+
+        return h(
+          'div',
+          {
+            className: 'jc-modal-backdrop',
+            role: 'presentation',
+            onMouseDown: (event) => {
+              if (!toolDialog.saving && event.target === event.currentTarget) setToolDialog(null)
+            },
+          },
+          h(
+            'div',
+            { className: 'jc-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'JDK 与 Maven 设置' },
+            h(
+              'div',
+              { className: 'jc-modal-head' },
+              h('h3', null, 'JDK 与 Maven 设置'),
+              h('span', { className: 'jc-spacer' }),
+              h(IconButton, { icon: 'close', label: '关闭', onClick: () => !toolDialog.saving && setToolDialog(null) }),
+            ),
+            h(
+              'div',
+              { className: 'jc-modal-body' },
+              h(
+                'div',
+                { className: 'jc-settings-summary', style: { overflowWrap: 'anywhere' } },
+                h('div', null, `项目要求：${tc.javaRequired ? `JDK ${tc.javaRequired}` : '未声明 Java 版本'}`),
+                h('div', null, `当前生效：${tc.javaLabel ? `${tc.javaLabel}（JDK ${tc.javaMajor ?? '?'}）` : '未检测到 JDK'} · ${tc.mavenCmd ? tc.mavenCmd : '未检测到 Maven'}`),
+                tc.javaRequired && tc.javaHome && !tc.javaCompatible
+                  ? h('div', { style: { color: 'var(--jc-red-text)' } }, `当前 JDK 与项目要求不匹配；建议选择 JDK ${tc.javaRequired}，或在下方手动指定。`)
+                  : null,
+              ),
+              h('label', { className: 'jc-field-label', htmlFor: 'jc-jdk-choice' }, 'JDK'),
+              h('select', {
+                id: 'jc-jdk-choice',
+                className: 'jc-select',
+                value: jdkSelectValue,
+                onChange: (event) => update({ jdk: event.target.value, error: '' }),
+              }, ...jdkOptionNodes),
+              toolDialog.jdk === '__custom__'
+                ? h('input', {
+                    className: 'jc-input',
+                    style: { marginTop: '6px' },
+                    type: 'text',
+                    spellCheck: false,
+                    'aria-label': '自定义 JDK 目录',
+                    placeholder: 'JDK 主目录，例如 /Library/Java/JavaVirtualMachines/temurin-8.jdk/Contents/Home',
+                    value: toolDialog.jdkCustom,
+                    onChange: (event) => update({ jdkCustom: event.target.value, error: '' }),
+                  })
+                : null,
+              h('label', { className: 'jc-field-label', htmlFor: 'jc-maven-choice' }, 'Maven'),
+              h('select', {
+                id: 'jc-maven-choice',
+                className: 'jc-select',
+                value: mavenSelectValue,
+                onChange: (event) => update({ maven: event.target.value, error: '' }),
+              }, ...mavenOptionNodes),
+              toolDialog.maven === '__custom__'
+                ? h('input', {
+                    className: 'jc-input',
+                    style: { marginTop: '6px' },
+                    type: 'text',
+                    spellCheck: false,
+                    'aria-label': '自定义 Maven 可执行文件',
+                    placeholder: 'Maven 可执行文件路径，例如 /opt/homebrew/bin/mvn 或 ...\\bin\\mvn.cmd',
+                    value: toolDialog.mavenCustom,
+                    onChange: (event) => update({ mavenCustom: event.target.value, error: '' }),
+                  })
+                : null,
+              h(
+                'div',
+                { className: 'jc-field-label', style: { color: 'var(--jc-subtle)', lineHeight: 1.7 } },
+                '保存后从下一次启动/构建生效，不会重启正在运行的服务。选项会自动刷新；“自动”会按项目 POM 要求匹配已安装的 JDK。',
+              ),
+              h(
+                'div',
+                { className: 'jc-settings-links' },
+                h('span', null, '本机缺少合适版本？前往官方下载：'),
+                ...[
+                  ['JDK 8', 'https://adoptium.net/temurin/releases/?version=8'],
+                  ['JDK 17', 'https://adoptium.net/temurin/releases/?version=17'],
+                  ['JDK 21', 'https://adoptium.net/temurin/releases/?version=21'],
+                  ['Maven', 'https://maven.apache.org/download.cgi'],
+                ].map(([label, href]) => h('a', { key: href, href, target: '_blank', rel: 'noreferrer' }, label)),
+              ),
+              toolDialog.error
+                ? h('div', { className: 'jc-settings-summary', style: { color: 'var(--jc-red-text)', borderColor: 'var(--jc-red)' } }, toolDialog.error)
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'jc-modal-foot' },
+              h('span', { className: 'jc-spacer' }),
+              h('button', { type: 'button', className: 'jc-btn', disabled: toolDialog.saving, onClick: () => setToolDialog(null) }, '取消'),
+              h('button', { type: 'button', className: 'jc-btn jc-primary', disabled: toolDialog.saving, onClick: saveToolchainDialog }, toolDialog.saving ? '保存中…' : '保存工具链'),
+            ),
+          ),
+        )
+      }
+
+      function renderDeleteDialog() {
+        if (!deleteTarget) return null
+        return h(
+          'div',
+          {
+            className: 'jc-modal-backdrop',
+            role: 'presentation',
+            onMouseDown: (event) => {
+              if (event.target === event.currentTarget) setDeleteTarget(null)
+            },
+          },
+          h(
+            'div',
+            { className: 'jc-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '删除分组确认' },
+            h(
+              'div',
+              { className: 'jc-modal-head' },
+              h('h3', null, '删除文件夹？'),
+              h('span', { className: 'jc-spacer' }),
+              h(IconButton, { icon: 'close', label: '关闭', onClick: () => setDeleteTarget(null) }),
+            ),
+            h(
+              'div',
+              { className: 'jc-modal-body' },
+              h('p', { style: { margin: '5px 0 8px', fontSize: '13px', lineHeight: 1.7 } }, '将删除文件夹「', h('b', null, deleteTarget.name), '」。'),
+              h(
+                'p',
+                { style: { margin: '0 0 8px', color: 'var(--jc-text-2)', fontSize: '12px', lineHeight: 1.7 } },
+                deleteTarget.count > 0
+                  ? `里面的 ${deleteTarget.count} 个服务不会被停止或删除，会回到「未分组」。`
+                  : '这是一个空文件夹。',
+              ),
+              h(
+                'p',
+                { style: { margin: 0, color: 'var(--jc-subtle)', fontSize: '12px', lineHeight: 1.7 } },
+                '只删除分组结构，不会删除项目源码或日志。此操作不可撤销。',
+              ),
+            ),
+            h(
+              'div',
+              { className: 'jc-modal-foot' },
+              h('span', { className: 'jc-spacer' }),
+              h('button', { type: 'button', className: 'jc-btn', onClick: () => setDeleteTarget(null) }, '取消'),
+              h('button', { type: 'button', className: 'jc-btn jc-danger', onClick: confirmDeleteGroup }, '删除文件夹'),
+            ),
           ),
         )
       }
@@ -1355,11 +1735,11 @@ window.__ModuleLoader__.load({
             },
             h(
               'div',
-              { className: 'jc-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': dialog.mode === 'edit' ? '编辑分组' : '新建分组' },
+              { className: 'jc-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': dialog.mode === 'edit' ? '重命名或编辑分组' : '新建分组' },
               h(
                 'div',
                 { className: 'jc-modal-head' },
-                h('h3', null, dialog.mode === 'edit' ? '编辑分组' : '新建分组'),
+                h('h3', null, dialog.mode === 'edit' ? '重命名 / 编辑分组' : '新建分组'),
                 h('span', { className: 'jc-spacer' }),
                 h(IconButton, { icon: 'close', label: '关闭', onClick: () => setDialog(null) }),
               ),
@@ -1380,7 +1760,7 @@ window.__ModuleLoader__.load({
                     if (event.key === 'Enter') saveGroup()
                   },
                 }),
-                h('span', { className: 'jc-field-label' }, '勾选本组服务；每个模块只属于一个分组，勾选会从其他分组移入。也可直接在左侧拖动模块或分组。'),
+                h('span', { className: 'jc-field-label' }, '填写名称即可创建空文件夹，之后可把模块拖进来；勾选服务会从其他分组移入，每个模块只属于一个分组。'),
                 h(
                   'div',
                   { className: 'jc-checklist', role: 'group', 'aria-label': '分组内服务' },
@@ -1419,7 +1799,7 @@ window.__ModuleLoader__.load({
                   {
                     type: 'button',
                     className: 'jc-btn jc-primary',
-                    disabled: dialog.name.trim() === '' || dialog.ids.length === 0,
+                    disabled: dialog.name.trim() === '',
                     onClick: saveGroup,
                   },
                   '保存分组',
@@ -1427,7 +1807,11 @@ window.__ModuleLoader__.load({
               ),
             ),
           )
-        : null
+        : toolDialog
+          ? renderToolDialog()
+          : deleteTarget
+            ? renderDeleteDialog()
+            : null
 
       function menuEntry(key, icon, label, hint, action, options = {}) {
         const disabled = options.disabled === true
@@ -1545,7 +1929,10 @@ window.__ModuleLoader__.load({
               h('div', { className: 'jc-menu-sep' }),
               synthetic
                 ? null
-                : menuEntry('group-edit', 'edit', '编辑分组…', '', () => openEditGroup(group)),
+                : menuEntry('group-edit', 'edit', '重命名 / 编辑分组…', '', () => openEditGroup(group)),
+              synthetic
+                ? null
+                : menuEntry('group-delete', 'trash', '删除分组…', '', () => requestDeleteGroup(group), { tone: 'jc-stop' }),
               menuEntry('group-new', 'plus', '新建分组…', '', openCreateGroup),
               h('div', { className: 'jc-menu-sep' }),
               menuEntry('group-scan', 'refresh', '重新扫描工作区', '', () => void refreshScan(), {
@@ -1584,17 +1971,30 @@ window.__ModuleLoader__.load({
             h('span', { className: 'jc-count', title: `${services.length} 个 Spring Boot 应用` }, String(services.length)),
             h('span', { className: 'jc-spacer' }),
             h(IconButton, {
+              icon: 'settings',
+              label: 'JDK 与 Maven 设置',
+              disabled: !data,
+              onClick: openToolchainDialog,
+            }),
+            h(IconButton, {
               icon: 'refresh',
               label: '重新扫描工作区',
               disabled: pending.__scan === true || !data,
               onClick: () => void refreshScan(),
             }),
-            h(IconButton, {
-              icon: 'plus',
-              label: '新建分组',
-              disabled: !data || services.length === 0,
-              onClick: openCreateGroup,
-            }),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'jc-newbtn',
+                'aria-label': '新建分组',
+                title: '新建分组文件夹',
+                disabled: !data || services.length === 0,
+                onClick: openCreateGroup,
+              },
+              h(Icon, { name: 'plus', size: 15 }),
+              h('span', null, '新建'),
+            ),
           ),
           h('div', { className: 'jc-tree', role: 'tree', 'aria-label': 'Spring Boot 模块树' }, renderTree()),
           h(
@@ -1612,14 +2012,31 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('main', { className: 'jc-main' }, renderMain()),
+        logSelection && !dialog && !toolDialog && !deleteTarget
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'jc-fork-fab',
+                style: { left: `${logSelection.left}px`, top: `${logSelection.top}px` },
+                title: '从选中的日志新建分叉会话并发起排查',
+                disabled: forking,
+                onMouseDown: (event) => event.preventDefault(),
+                onClick: () => void forkFromSelection(),
+              },
+              h(Icon, { name: 'fork', size: 14 }),
+              forking ? '正在创建分叉会话…' : '用选中日志分叉排查',
+            )
+          : null,
         modal,
         menuNode,
       )
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'sessions'],
       apply(ctx) {
+        runtimeContext = ctx
         ctx.slots.inject('conversation.view', () =>
           ctx.slots.register(
             {

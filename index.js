@@ -6,6 +6,7 @@ import {
   invalidate,
   restartService,
   saveGroups,
+  saveToolchainSettings,
   startService,
   stopService,
 } from './engine.js'
@@ -94,6 +95,10 @@ export function apply(ctx) {
             if (!Array.isArray(body?.groups)) return json({ ok: false, error: 'groups 必须是数组' }, 400)
             const saved = saveGroups(workspace, body.groups)
             return json({ ok: true, groups: saved, state: getState(workspace, id || undefined) })
+          }
+          if (action === 'settings.save') {
+            const saved = saveToolchainSettings(workspace, body?.settings)
+            return json({ ok: true, settings: saved, state: getState(workspace, id || undefined) })
           }
           if (!id) return json({ ok: false, error: '缺少 serviceId' }, 400)
           let result

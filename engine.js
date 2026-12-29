@@ -11,6 +11,7 @@ import {
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { connect } from 'node:net'
+import { cpus } from 'node:os'
 import { basename, delimiter, dirname, join, relative, resolve, sep } from 'node:path'
 
 const ROUTE = '/api/dsh-java-console'
@@ -44,9 +45,13 @@ const SKIP_DIR_NAMES = new Set([
 const ANSI_RE = /\u001b\[[0-?]*[ -/]*[@-~]/g
 const LOG_DIR_REL = join('.dsh', 'java-console', 'logs')
 const GROUPS_FILE_REL = join('.dsh', 'java-console', 'groups.json')
+const SETTINGS_FILE_REL = join('.dsh', 'java-console', 'settings.json')
 const discoveries = new Map()
 const runtimes = new Map()
-let buildTail = Promise.resolve()
+const BUILD_BATCH_WINDOW_MS = 180
+let pendingBuildJobs = []
+let buildBatchTimer = null
+const activeBuildKeys = new Set()
 
 function sleep(ms) {
   return new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
@@ -451,6 +456,36 @@ export function saveGroups(workspace, rawGroups) {
   return groups
 }
 
+function normalizeToolPreference(value) {
+  if (typeof value !== 'string') return 'auto'
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.toLowerCase() === 'auto') return 'auto'
+  return trimmed
+}
+
+export function readToolchainSettings(workspace) {
+  try {
+    const parsed = JSON.parse(readFileSync(join(resolve(workspace), SETTINGS_FILE_REL), 'utf8'))
+    return {
+      jdk: normalizeToolPreference(parsed?.jdk),
+      maven: normalizeToolPreference(parsed?.maven),
+    }
+  } catch {
+    return { jdk: 'auto', maven: 'auto' }
+  }
+}
+
+export function saveToolchainSettings(workspace, raw) {
+  const settings = {
+    jdk: normalizeToolPreference(raw?.jdk),
+    maven: normalizeToolPreference(raw?.maven),
+  }
+  const file = join(resolve(workspace), SETTINGS_FILE_REL)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, `${JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), ...settings }, null, 2)}\n`, 'utf8')
+  return settings
+}
+
 function addUnique(list, value) {
   if (value && !list.includes(value)) list.push(value)
 }
@@ -721,7 +756,7 @@ function availableJavaHomes(options = {}) {
   return available
 }
 
-function locateMavenCmd(options = {}) {
+function availableMavenCmds(options = {}) {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
   const names = platform === 'win32' ? ['mvn.cmd', 'mvn.bat'] : ['mvn']
@@ -746,25 +781,76 @@ function locateMavenCmd(options = {}) {
     }
   }
   if (platform === 'win32') addUnique(candidates, 'D:\\MySoft\\Program\\Tools\\apache-maven-3.8.6\\bin\\mvn.cmd')
-  return firstExisting(candidates)
+  const available = []
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate)) addUnique(available, candidate)
+  }
+  return available
 }
 
 export function toolchainInfo(options = {}) {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
+  const settings = options.settings ?? {}
+  const javaName = platform === 'win32' ? 'java.exe' : 'java'
+  const mavenNames = platform === 'win32' ? ['mvn.cmd', 'mvn.bat'] : ['mvn']
   const required = options.requiredJavaMajor ?? projectJavaRequirement(options.projectRoot)
   const available = availableJavaHomes({ platform, env })
   const matched = required === undefined ? undefined : available.find((item) => item.major === required)
-  const chosen = matched ?? available[0]
-  const maven = locateMavenCmd({ platform, env })
+
+  let chosen
+  let javaSelection = 'auto'
+  let javaPreferenceInvalid = false
+  const javaPreference = normalizeToolPreference(settings.jdk)
+  if (javaPreference !== 'auto') {
+    const preferredHome = expandUserPath(javaPreference, env)
+    const existing = available.find((item) => resolve(item.home) === resolve(preferredHome))
+    if (existing) {
+      chosen = existing
+      javaSelection = 'manual'
+    } else if (existsSync(join(preferredHome, 'bin', javaName))) {
+      chosen = { home: preferredHome, label: javaLabelFor(preferredHome), major: javaMajorForHome(preferredHome) }
+      javaSelection = 'manual'
+    } else {
+      javaPreferenceInvalid = true
+    }
+  }
+  if (!chosen) chosen = matched ?? available[0]
+
+  const mavenCommands = availableMavenCmds({ platform, env })
+  let maven = mavenCommands[0]
+  let mavenSelection = 'auto'
+  let mavenPreferenceInvalid = false
+  const mavenPreference = normalizeToolPreference(settings.maven)
+  if (mavenPreference !== 'auto') {
+    let preferred = expandUserPath(mavenPreference, env)
+    try {
+      if (existsSync(preferred) && statSync(preferred).isDirectory()) preferred = join(preferred, mavenNames[0])
+    } catch {
+      /* treat an unreadable path as an invalid manual preference */
+    }
+    if (existsSync(preferred)) {
+      maven = preferred
+      mavenSelection = 'manual'
+    } else {
+      mavenPreferenceInvalid = true
+    }
+  }
+
   return {
     javaHome: chosen?.home ?? '',
     javaLabel: chosen?.label ?? '',
-    javaExe: chosen ? join(chosen.home, 'bin', platform === 'win32' ? 'java.exe' : 'java') : '',
+    javaExe: chosen ? join(chosen.home, 'bin', javaName) : '',
     javaMajor: chosen?.major ?? null,
     javaRequired: required ?? null,
-    javaCompatible: required === undefined ? Boolean(chosen) : Boolean(matched),
+    javaCompatible: required === undefined ? Boolean(chosen) : Boolean(chosen && chosen.major === required),
+    javaSelection,
+    javaPreferenceInvalid,
+    javaOptions: available.map((item) => ({ home: item.home, label: item.label, major: item.major })),
     mavenCmd: maven ?? '',
+    mavenSelection,
+    mavenPreferenceInvalid,
+    mavenOptions: mavenCommands,
   }
 }
 
@@ -808,6 +894,7 @@ function ensureRuntime(workspace, service) {
       readyAt: undefined,
       endedAt: undefined,
       buildChild: null,
+      buildBatch: null,
       child: null,
       readyPoll: false,
       stopping: false,
@@ -981,12 +1068,6 @@ function beginRun(runtime, options = {}) {
   return runtime.token
 }
 
-function withBuildLock(task) {
-  const run = buildTail.then(task, task)
-  buildTail = run.then(() => undefined, () => undefined)
-  return run
-}
-
 function killTree(child) {
   if (!child || !child.pid) return
   try {
@@ -1059,10 +1140,15 @@ export function incompatibleJavaMessage(info) {
   return `项目要求 JDK ${info.javaRequired}，但当前选中 ${current}。请安装 JDK ${info.javaRequired} 后重新加载插件，或把 JAVA_HOME 指向对应的 JDK。`
 }
 
-export function mavenBuildInvocation(mavenCmd, service, options = {}) {
+export function mavenBuildInvocation(mavenCmd, servicesOrService, options = {}) {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const args = ['-B', '-pl', service.moduleDirRel, '-am', '-DskipTests', '-Dmaven.test.skip=true', 'package']
+  const services = Array.isArray(servicesOrService) ? servicesOrService : [servicesOrService]
+  const modules = [...new Set(services.map((service) => service.moduleDirRel).filter(Boolean))]
+  const args = ['-B']
+  const threads = Math.max(1, Math.min(8, Number(options.threads) || 1))
+  if (threads > 1) args.push('-T', String(threads))
+  args.push('-pl', modules.join(','), '-am', '-DskipTests', '-Dmaven.test.skip=true', 'package')
   if (platform === 'win32') {
     // cmd.exe is still needed to execute the .cmd launcher on Windows. Keep
     // the bare command shape that is known to work with Maven install paths
@@ -1075,52 +1161,144 @@ export function mavenBuildInvocation(mavenCmd, service, options = {}) {
   return { file: mavenCmd, args, display: `${mavenCmd} ${args.join(' ')}` }
 }
 
-function runMavenBuild(runtime, service, token) {
-  const info = toolchainInfo({ projectRoot: service.projectRoot || service.moduleDir })
-  if (!info.mavenCmd) throw new Error(missingMavenMessage(process.platform))
-  if (!info.javaExe) throw new Error(missingJdkMessage(process.platform, info.javaRequired))
-  if (!info.javaCompatible) throw new Error(incompatibleJavaMessage(info))
-  const invocation = mavenBuildInvocation(info.mavenCmd, service)
-  meta(runtime, `构建: ${invocation.display}`)
-  return new Promise((resolveBuild, rejectBuild) => {
-    let settled = false
+function parallelBuildThreads(jobCount) {
+  if (jobCount <= 1) return 1
+  const cores = typeof cpus === 'function' ? cpus().length : 2
+  return Math.max(2, Math.min(4, cores - 1))
+}
+
+function buildBatchKey(info, service) {
+  return `${resolve(service.projectRoot || service.moduleDir)}::${info.mavenCmd}::${info.javaHome}`
+}
+
+function enqueueMavenBuild(job) {
+  return new Promise((resolveJob, rejectJob) => {
+    job.resolve = resolveJob
+    job.reject = rejectJob
+    pendingBuildJobs.push(job)
+    if (!buildBatchTimer) {
+      buildBatchTimer = setTimeout(() => {
+        buildBatchTimer = null
+        pumpBuildQueue()
+      }, BUILD_BATCH_WINDOW_MS)
+    }
+  })
+}
+
+function runMavenBatch(jobs, state) {
+  return new Promise((resolveBatch, rejectBatch) => {
+    const activeJobs = jobs.filter((job) => job.runtime.token === job.token)
+    if (activeJobs.length === 0) {
+      resolveBatch({ cancelled: true })
+      return
+    }
+    const info = activeJobs[0].info
+    const threads = parallelBuildThreads(activeJobs.length)
+    const invocation = mavenBuildInvocation(
+      info.mavenCmd,
+      activeJobs.map((job) => job.service),
+      { threads },
+    )
+    const label =
+      activeJobs.length > 1
+        ? `并行构建（${activeJobs.length} 个服务，Maven 线程 ${threads}）: ${invocation.display}`
+        : `构建: ${invocation.display}`
+    for (const job of activeJobs) {
+      job.startedAt = Date.now()
+      job.runtime.status = 'building'
+      meta(job.runtime, label)
+    }
+
     let child
     try {
       child = spawn(invocation.file, invocation.args, {
-        cwd: runtime.service.projectRoot || service.moduleDir,
+        cwd: activeJobs[0].projectRoot,
         env: childEnv(info.javaHome),
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
     } catch (error) {
-      rejectBuild(error)
+      rejectBatch(error)
       return
     }
-    runtime.buildChild = child
-    child.stdout.on('data', (chunk) => appendBuildChunk(runtime, chunk))
-    child.stderr.on('data', (chunk) => appendBuildChunk(runtime, chunk))
-    child.once('error', (error) => {
+    state.child = child
+    const broadcast = (chunk) => {
+      for (const job of activeJobs) {
+        if (job.runtime.token === job.token) appendBuildChunk(job.runtime, chunk)
+      }
+    }
+    child.stdout.on('data', broadcast)
+    child.stderr.on('data', broadcast)
+
+    let settled = false
+    const settle = (callback) => {
       if (settled) return
       settled = true
-      runtime.buildChild = null
-      rejectBuild(error)
+      state.child = null
+      callback()
+    }
+    child.once('error', (error) => {
+      settle(() => rejectBatch(error))
     })
     child.once('exit', (code) => {
-      if (runtime.token !== token) {
-        if (!settled) {
-          settled = true
-          runtime.buildChild = null
-          resolveBuild({ cancelled: true, code })
+      settle(() => {
+        for (const job of activeJobs) {
+          if (job.runtime.token === job.token) flushBuildRest(job.runtime)
         }
-        return
-      }
-      if (settled) return
-      settled = true
-      runtime.buildChild = null
-      flushBuildRest(runtime)
-      resolveBuild({ cancelled: false, code })
+        resolveBatch({ cancelled: false, code: code ?? -1 })
+      })
     })
   })
+}
+
+function pumpBuildQueue() {
+  if (pendingBuildJobs.length === 0) return
+  const groups = new Map()
+  const waiting = []
+  for (const job of pendingBuildJobs) {
+    if (job.runtime.token !== job.token) {
+      job.resolve({ cancelled: true })
+      continue
+    }
+    if (activeBuildKeys.has(job.batchKey)) {
+      waiting.push(job)
+      continue
+    }
+    const group = groups.get(job.batchKey)
+    if (group) group.push(job)
+    else groups.set(job.batchKey, [job])
+  }
+  pendingBuildJobs = waiting
+
+  for (const [key, jobs] of groups) {
+    activeBuildKeys.add(key)
+    const state = { child: null }
+    state.cancel = () => {
+      const stillWaiting = jobs.some((job) => job.runtime.token === job.token)
+      if (!stillWaiting && state.child) killTree(state.child)
+    }
+    for (const job of jobs) {
+      job.runtime.buildBatch = state
+      job.runtime.buildChild = null
+    }
+    runMavenBatch(jobs, state)
+      .then((result) => {
+        for (const job of jobs) {
+          if (job.runtime.buildBatch === state) job.runtime.buildBatch = null
+          job.resolve(result)
+        }
+      })
+      .catch((error) => {
+        for (const job of jobs) {
+          if (job.runtime.buildBatch === state) job.runtime.buildBatch = null
+          job.reject(error)
+        }
+      })
+      .finally(() => {
+        activeBuildKeys.delete(key)
+        pumpBuildQueue()
+      })
+  }
 }
 
 function findBootJar(service) {
@@ -1171,31 +1349,43 @@ function waitForReady(runtime, token, port) {
 }
 
 async function startJob(workspace, service, runtime, token) {
-  await withBuildLock(async () => {
-    if (runtime.token !== token) return
-    runtime.status = 'building'
-    const buildStarted = Date.now()
-    let build
-    try {
-      build = await runMavenBuild(runtime, service, token)
-    } catch (error) {
-      if (runtime.token === token) {
-        runtime.status = 'failed'
-        runtime.error = `构建失败：${error instanceof Error ? error.message : String(error)}`
-        runtime.endedAt = Date.now()
-        meta(runtime, runtime.error)
-        flushRest(runtime)
-        closeLog(runtime)
-      }
+  try {
+    const info = toolchainInfo({
+      projectRoot: service.projectRoot || service.moduleDir,
+      settings: readToolchainSettings(runtime.workspace),
+    })
+    if (!info.mavenCmd) throw new Error(missingMavenMessage(process.platform))
+    if (!info.javaExe) throw new Error(missingJdkMessage(process.platform, info.javaRequired))
+    if (!info.javaCompatible && info.javaSelection !== 'manual') throw new Error(incompatibleJavaMessage(info))
+    if (!info.javaCompatible && info.javaSelection === 'manual') {
+      meta(runtime, `提示：项目声明 Java ${info.javaRequired}，当前手动选择的 JDK ${info.javaMajor ?? '?'} 可能编译失败`)
+    }
+    const job = {
+      runtime,
+      service,
+      token,
+      info,
+      projectRoot: service.projectRoot || service.moduleDir,
+      batchKey: buildBatchKey(info, service),
+    }
+    const result = await enqueueMavenBuild(job)
+    if (runtime.token !== token || result.cancelled) return
+    if (result.code !== 0) {
+      emitBuildFailure(runtime, result.code)
       return
     }
-    if (runtime.token !== token || build.cancelled) return
-    if (build.code !== 0) {
-      emitBuildFailure(runtime, build.code)
-      return
+    meta(runtime, `构建完成（${((Date.now() - (job.startedAt || Date.now())) / 1000).toFixed(1)} 秒）`)
+  } catch (error) {
+    if (runtime.token === token) {
+      runtime.status = 'failed'
+      runtime.error = `构建失败：${error instanceof Error ? error.message : String(error)}`
+      runtime.endedAt = Date.now()
+      meta(runtime, runtime.error)
+      flushRest(runtime)
+      closeLog(runtime)
     }
-    meta(runtime, `构建完成（${((Date.now() - buildStarted) / 1000).toFixed(1)} 秒）`)
-  })
+    return
+  }
   if (runtime.token !== token) return
   if (runtime.status !== 'building') return
   const jar = findBootJar(service)
@@ -1207,7 +1397,10 @@ async function startJob(workspace, service, runtime, token) {
     closeLog(runtime)
     return
   }
-  const info = toolchainInfo({ projectRoot: service.projectRoot || service.moduleDir })
+  const info = toolchainInfo({
+    projectRoot: service.projectRoot || service.moduleDir,
+    settings: readToolchainSettings(runtime.workspace),
+  })
   if (!info.javaExe) {
     runtime.status = 'failed'
     runtime.error = missingJdkMessage(process.platform, info.javaRequired)
@@ -1340,10 +1533,14 @@ export async function stopService(workspace, id) {
   const service = found.services.find((item) => item.id === id || item.name === id)
   if (!service) return { ok: false, error: '未找到该服务' }
   const runtime = ensureRuntime(workspace, service)
-  if (runtime.status === 'stopped' && !runtime.child && !runtime.buildChild) return { ok: true }
+  if (runtime.status === 'stopped' && !runtime.child && !runtime.buildChild && !runtime.buildBatch) return { ok: true }
   runtime.token += 1
   runtime.stopping = true
   if (runtime.buildChild) killTree(runtime.buildChild)
+  if (runtime.buildBatch) {
+    runtime.buildBatch.cancel()
+    runtime.buildBatch = null
+  }
   if (runtime.child) killTree(runtime.child)
   runtime.status = 'stopped'
   runtime.error = undefined
@@ -1402,6 +1599,7 @@ function publicService(workspace, service) {
 
 export function getState(workspace, preferredId) {
   const found = discover(workspace)
+  const toolchainSettings = readToolchainSettings(workspace)
   const services = found.services.map((service) => publicService(workspace, service))
   const storedGroups = readGroups(workspace, found.services)
   const active = services.find((service) => ['running', 'starting', 'building', 'queued'].includes(service.status))
@@ -1434,18 +1632,30 @@ export function getState(workspace, preferredId) {
     logs,
     logFile: selectedRuntime?.logFile ?? selected?.logFile ?? '',
     fromHistory: selectedRuntime?.fromHistory === true,
-    toolchain: toolchainInfo({ projectRoot: found.projectRoot }),
+    toolchainSettings,
+    toolchain: toolchainInfo({ projectRoot: found.projectRoot, settings: toolchainSettings }),
   }
 }
 
 export function disposeAll() {
+  const buildChildren = new Set()
+  if (buildBatchTimer) {
+    clearTimeout(buildBatchTimer)
+    buildBatchTimer = null
+  }
+  for (const job of pendingBuildJobs) job.resolve({ cancelled: true })
+  pendingBuildJobs = []
+  activeBuildKeys.clear()
   for (const runtime of runtimes.values()) {
     runtime.token += 1
     runtime.stopping = true
-    if (runtime.buildChild) killTree(runtime.buildChild)
+    if (runtime.buildChild) buildChildren.add(runtime.buildChild)
+    if (runtime.buildBatch && runtime.buildBatch.child) buildChildren.add(runtime.buildBatch.child)
+    runtime.buildBatch = null
     if (runtime.child) killTree(runtime.child)
     closeLog(runtime)
   }
+  for (const child of buildChildren) killTree(child)
   runtimes.clear()
   discoveries.clear()
 }

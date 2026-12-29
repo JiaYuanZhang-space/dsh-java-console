@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "SpringDock — Spring Boot 服务舱",
-    "description": "SpringDock：在会话里自动发现 Spring Boot 模块，用随主题变化的 IDEA 风格模块树与日志控制台启停、调试服务；支持分组拖拽、右键操作与 JDWP。",
+    "description": "SpringDock：在会话里发现 Spring Boot 模块，选择 JDK/Maven 并并行构建、启动或调试服务；支持分组拖拽、实时日志，以及选中日志分叉会话排查故障。",
     "detail": "docs/DETAIL.md"
   }
 }
