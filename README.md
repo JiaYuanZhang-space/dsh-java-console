@@ -2,6 +2,8 @@
 
 ![SpringDock icon](assets/icon-512.png)
 
+**Package name:** `@jiayuanzhang-space/dsh-java-console` · **GitHub:** `JiaYuanZhang-space/dsh-java-console`
+
 > 在 DSH 会话里管理 Spring Boot 服务：选工具链、并行构建启动、看实时日志、选中报错直接分叉排查。
 
 SpringDock 是一个 DeepSeek Harness（DSH）插件，把类似 IDEA Services 的本地 Spring Boot 服务面板放进会话顶部的 **SpringDock** 视图。无需为了启停服务和查看日志而在编辑器与终端之间来回切换。

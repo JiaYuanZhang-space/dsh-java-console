@@ -2,6 +2,11 @@
 
 SpringDock 是自研的本地 Spring Boot 服务驾驶舱，在 DSH 的会话顶部提供类似 IDEA Services 的服务树、实时日志和运行控制。
 
+## 0.4.3 正式包名
+
+- 发布包名从早期本地占位 `@local/dsh-java-console` 改为 `@jiayuanzhang-space/dsh-java-console`，对应 GitHub 账号 `JiaYuanZhang-space`。npm 包名要求小写，因此作用域使用小写形式。
+- Host 导出名、Client 模块 ID、`cordis.patch.yml` 与 `package.json` 同步更新；旧名不再出现在发布产物。版本升级到 0.4.3。
+
 ## 0.4.1 文件夹管理更明确
 
 - 左侧标题栏的「＋ 新建」是带文字的可见按钮：点击后只需填写名称即可创建**空文件夹**，也可同时勾选服务并创建。
