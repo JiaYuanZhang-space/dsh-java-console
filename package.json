@@ -1,7 +1,6 @@
 {
-  "name": "@local/dsh-java-console",
-  "version": "0.4.2",
-  "private": true,
+  "name": "@jiayuanzhang-space/dsh-java-console",
+  "version": "0.4.3",
   "description": "SpringDock — a theme-aware Spring Boot cockpit for DSH: discover and group modules, choose JDK/Maven toolchains, batch-build and run services in parallel, stream logs, and fork a session from selected logs.",
   "type": "module",
   "main": "index.js",

@@ -11,7 +11,7 @@ import {
   stopService,
 } from './engine.js'
 
-export const name = '@local/dsh-java-console'
+export const name = '@jiayuanzhang-space/dsh-java-console'
 
 export const inject = ['connection', 'sessions', 'tools']
 

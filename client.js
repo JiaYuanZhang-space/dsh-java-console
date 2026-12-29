@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-java-console',
+  id: '@jiayuanzhang-space/dsh-java-console',
   factory(require) {
     const React = require('react')
     const { useEffect, useMemo, useRef, useState } = React
