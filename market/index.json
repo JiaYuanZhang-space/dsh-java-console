@@ -23,7 +23,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/JiaYuanZhang-space/dsh-java-console",
-            "commit": "a0864d96a9a3598ac74804c5a258bfd3d26a50b5"
+            "commit": "03253b36258ce1748fcdf4447d403c794f671392"
           },
           "engines": {
             "dsh": "^0.3.0-rc.3 || ^0.4.0-rc.1"
